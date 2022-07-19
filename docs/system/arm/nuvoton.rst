@@ -147,6 +147,16 @@ The firmware image should be attached as an MTD drive. Example:
   $ qemu-system-arm -machine quanta-gbs-bmc -nographic \
       -drive file=obmc-phosphor-image-gbs-xxxxxx.static.mtd,if=mtd,bus=0,unit=0,format=raw
 
+For ``npcm845-evb`` (which models a 128 MiB ``mx66l1g45g`` boot flash), pad
+smaller images (such as 64 MiB OpenBMC ``.static.mtd`` / ``image-bmc`` builds)
+to 128 MiB before launching QEMU:
+
+.. code-block:: bash
+
+  $ truncate -s 128M "$(realpath image-bmc)"
+  $ qemu-system-aarch64 -machine npcm845-evb -nographic \
+      -drive file=image-bmc,if=mtd,bus=0,unit=0,format=raw
+
 The default root password for test images is usually ``0penBmc``.
 
 For other machines that don't have pre-built images on Jenkins, build an image
