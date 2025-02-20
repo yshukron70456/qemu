@@ -86,6 +86,10 @@ system_ss.add(when: 'CONFIG_NPCM7XX', if_true: files(
   'npcm7xx_pwm.c',
   'npcm7xx_rng.c',
 ))
+nettle_npcm = nettle.found() ? nettle : cc.find_library('nettle', required: false)
+if nettle_npcm.found()
+  system_ss.add(when: 'CONFIG_NPCM7XX', if_true: [files('npcm_sha.c'), nettle_npcm])
+endif
 system_ss.add(when: 'CONFIG_NPCM8XX', if_true: files(
   'npcm8xx_tipctl.c',
 ))

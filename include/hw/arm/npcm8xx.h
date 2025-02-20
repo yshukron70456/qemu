@@ -27,6 +27,7 @@
 #include "hw/misc/npcm_clk.h"
 #include "hw/misc/npcm_gcr.h"
 #include "hw/misc/npcm8xx_tipctl.h"
+#include "hw/misc/npcm_sha.h"
 #include "hw/misc/npcm7xx_mft.h"
 #include "hw/misc/npcm7xx_pwm.h"
 #include "hw/misc/npcm7xx_rng.h"
@@ -108,6 +109,7 @@ struct NPCM8xxState {
     NPCM7xxSDHCIState   mmc;
     NPCMPSPIState       pspi;
     NPCM8xxTIPCTLState  tipctl;
+    NPCM8xxSHAState     sha;
 };
 
 struct NPCM8xxClass {
