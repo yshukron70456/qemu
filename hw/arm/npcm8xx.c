@@ -50,6 +50,7 @@
 #define NPCM8XX_CLK_BA          0xf0801000
 #define NPCM8XX_MC_BA           0xf0824000
 #define NPCM8XX_RNG_BA          0xf000b000
+#define NPCM8XX_TIPCTL_BA       0xf080d000
 
 /* ADC Module */
 #define NPCM8XX_ADC_BA          0xf000c000
@@ -421,6 +422,7 @@ static void npcm8xx_init(Object *obj)
     object_initialize_child(obj, "mc", &s->mc, TYPE_NPCM8XX_MC);
     object_initialize_child(obj, "rng", &s->rng, TYPE_NPCM7XX_RNG);
     object_initialize_child(obj, "adc", &s->adc, TYPE_NPCM7XX_ADC);
+    object_initialize_child(obj, "tipctl", &s->tipctl, TYPE_NPCM8XX_TIPCTL);
 
     for (i = 0; i < ARRAY_SIZE(s->tim); i++) {
         object_initialize_child(obj, "tim[*]", &s->tim[i], TYPE_NPCM7XX_TIMER);
@@ -558,6 +560,10 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
     /* Fake Memory Controller (MC). Cannot fail. */
     sysbus_realize(SYS_BUS_DEVICE(&s->mc), &error_abort);
     sysbus_mmio_map(SYS_BUS_DEVICE(&s->mc), 0, NPCM8XX_MC_BA);
+
+    /* TIP Controller. Cannot fail. */
+    sysbus_realize(SYS_BUS_DEVICE(&s->tipctl), &error_abort);
+    sysbus_mmio_map(SYS_BUS_DEVICE(&s->tipctl), 0, NPCM8XX_TIPCTL_BA);
 
     /* ADC Modules. Cannot fail. */
     qdev_connect_clock_in(DEVICE(&s->adc), "clock", qdev_get_clock_out(
@@ -791,7 +797,6 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
     create_unimplemented_device("npcm8xx.mcphy",        0xf05f0000,  64 * KiB);
     create_unimplemented_device("npcm8xx.tsgen",        0xf07fc000,   8 * KiB);
     create_unimplemented_device("npcm8xx.copctl",       0xf080c000,   4 * KiB);
-    create_unimplemented_device("npcm8xx.tipctl",       0xf080d000,   4 * KiB);
     create_unimplemented_device("npcm8xx.rst",          0xf080e000,   4 * KiB);
     create_unimplemented_device("npcm8xx.vcd",          0xf0810000,  64 * KiB);
     create_unimplemented_device("npcm8xx.ece",          0xf0820000,   8 * KiB);
