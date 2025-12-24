@@ -53,6 +53,9 @@
 #define NPCM8XX_TIPCTL_BA       0xf080d000
 #define NPCM8XX_SHA_BA          0xf085a000
 
+/* Generic timer frequency (200 MHz) */
+#define NPCM8XX_GT_CNTFRQ_HZ    200000000
+
 /* ADC Module */
 #define NPCM8XX_ADC_BA          0xf000c000
 
@@ -485,6 +488,7 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
 
     /* CPUs */
     for (i = 0; i < nc->num_cpus; i++) {
+        s->cpu[i].gt_cntfrq_hz = NPCM8XX_GT_CNTFRQ_HZ;
         object_property_set_int(OBJECT(&s->cpu[i]), "mp-affinity",
                                 arm_build_mp_affinity(i, NPCM8XX_MAX_NUM_CPUS),
                                 &error_abort);
@@ -493,8 +497,8 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
         object_property_set_int(OBJECT(&s->cpu[i]), "core-count",
                                 nc->num_cpus, &error_abort);
 
-        /* Disable security extensions. */
-        object_property_set_bool(OBJECT(&s->cpu[i]), "has_el3", false,
+        /* Enable EL3 security extensions for BL31 / OP-TEE boot. */
+        object_property_set_bool(OBJECT(&s->cpu[i]), "has_el3", true,
                                  &error_abort);
 
         if (!qdev_realize(DEVICE(&s->cpu[i]), NULL, errp)) {
