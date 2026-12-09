@@ -50,6 +50,11 @@
 #define NPCM8XX_CLK_BA          0xf0801000
 #define NPCM8XX_MC_BA           0xf0824000
 #define NPCM8XX_RNG_BA          0xf000b000
+#define NPCM8XX_TIPCTL_BA       0xf080d000
+#define NPCM8XX_SHA_BA          0xf085a000
+
+/* Generic timer frequency (200 MHz) */
+#define NPCM8XX_GT_CNTFRQ_HZ    200000000
 
 /* ADC Module */
 #define NPCM8XX_ADC_BA          0xf000c000
@@ -418,9 +423,10 @@ static void npcm8xx_init(Object *obj)
     object_initialize_child(obj, "clk", &s->clk, TYPE_NPCM8XX_CLK);
     object_initialize_child(obj, "otp", &s->fuse_array,
                             TYPE_NPCM7XX_FUSE_ARRAY);
-    object_initialize_child(obj, "mc", &s->mc, TYPE_NPCM7XX_MC);
+    object_initialize_child(obj, "mc", &s->mc, TYPE_NPCM8XX_MC);
     object_initialize_child(obj, "rng", &s->rng, TYPE_NPCM7XX_RNG);
     object_initialize_child(obj, "adc", &s->adc, TYPE_NPCM7XX_ADC);
+    object_initialize_child(obj, "tipctl", &s->tipctl, TYPE_NPCM8XX_TIPCTL);
 
     for (i = 0; i < ARRAY_SIZE(s->tim); i++) {
         object_initialize_child(obj, "tim[*]", &s->tim[i], TYPE_NPCM7XX_TIMER);
@@ -465,6 +471,7 @@ static void npcm8xx_init(Object *obj)
 
     object_initialize_child(obj, "mmc", &s->mmc, TYPE_NPCM7XX_SDHCI);
     object_initialize_child(obj, "pspi", &s->pspi, TYPE_NPCM_PSPI);
+    object_initialize_child(obj, "sha", &s->sha, TYPE_NPCM8XX_SHA);
 }
 
 static void npcm8xx_realize(DeviceState *dev, Error **errp)
@@ -481,6 +488,7 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
 
     /* CPUs */
     for (i = 0; i < nc->num_cpus; i++) {
+        s->cpu[i].gt_cntfrq_hz = NPCM8XX_GT_CNTFRQ_HZ;
         object_property_set_int(OBJECT(&s->cpu[i]), "mp-affinity",
                                 arm_build_mp_affinity(i, NPCM8XX_MAX_NUM_CPUS),
                                 &error_abort);
@@ -489,8 +497,8 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
         object_property_set_int(OBJECT(&s->cpu[i]), "core-count",
                                 nc->num_cpus, &error_abort);
 
-        /* Disable security extensions. */
-        object_property_set_bool(OBJECT(&s->cpu[i]), "has_el3", false,
+        /* Enable EL3 security extensions for BL31 / OP-TEE boot. */
+        object_property_set_bool(OBJECT(&s->cpu[i]), "has_el3", true,
                                  &error_abort);
 
         if (!qdev_realize(DEVICE(&s->cpu[i]), NULL, errp)) {
@@ -558,6 +566,10 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
     /* Fake Memory Controller (MC). Cannot fail. */
     sysbus_realize(SYS_BUS_DEVICE(&s->mc), &error_abort);
     sysbus_mmio_map(SYS_BUS_DEVICE(&s->mc), 0, NPCM8XX_MC_BA);
+
+    /* TIP Controller. Cannot fail. */
+    sysbus_realize(SYS_BUS_DEVICE(&s->tipctl), &error_abort);
+    sysbus_mmio_map(SYS_BUS_DEVICE(&s->tipctl), 0, NPCM8XX_TIPCTL_BA);
 
     /* ADC Modules. Cannot fail. */
     qdev_connect_clock_in(DEVICE(&s->adc), "clock", qdev_get_clock_out(
@@ -764,6 +776,10 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
     sysbus_connect_irq(SYS_BUS_DEVICE(&s->pspi), 0,
             npcm8xx_irq(s, NPCM8XX_PSPI_IRQ));
 
+    /* SHA Hardware Accelerator. Cannot fail. */
+    sysbus_realize(SYS_BUS_DEVICE(&s->sha), &error_abort);
+    sysbus_mmio_map(SYS_BUS_DEVICE(&s->sha), 0, NPCM8XX_SHA_BA);
+
     create_unimplemented_device("npcm8xx.shm",          0xc0001000,   4 * KiB);
     create_unimplemented_device("npcm8xx.gicextra",     0xdfffa000,  24 * KiB);
     create_unimplemented_device("npcm8xx.vdmx",         0xe0800000,   4 * KiB);
@@ -791,7 +807,6 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
     create_unimplemented_device("npcm8xx.mcphy",        0xf05f0000,  64 * KiB);
     create_unimplemented_device("npcm8xx.tsgen",        0xf07fc000,   8 * KiB);
     create_unimplemented_device("npcm8xx.copctl",       0xf080c000,   4 * KiB);
-    create_unimplemented_device("npcm8xx.tipctl",       0xf080d000,   4 * KiB);
     create_unimplemented_device("npcm8xx.rst",          0xf080e000,   4 * KiB);
     create_unimplemented_device("npcm8xx.vcd",          0xf0810000,  64 * KiB);
     create_unimplemented_device("npcm8xx.ece",          0xf0820000,   8 * KiB);
@@ -812,7 +827,6 @@ static void npcm8xx_realize(DeviceState *dev, Error **errp)
     create_unimplemented_device("npcm8xx.gdma2",        0xf0852000,   4 * KiB);
     create_unimplemented_device("npcm8xx.aes",          0xf0858000,   4 * KiB);
     create_unimplemented_device("npcm8xx.des",          0xf0859000,   4 * KiB);
-    create_unimplemented_device("npcm8xx.sha",          0xf085a000,   4 * KiB);
     create_unimplemented_device("npcm8xx.pci_mbox2",    0xf0868000,  64 * KiB);
     create_unimplemented_device("npcm8xx.i3c0",         0xfff10000,   4 * KiB);
     create_unimplemented_device("npcm8xx.i3c1",         0xfff11000,   4 * KiB);

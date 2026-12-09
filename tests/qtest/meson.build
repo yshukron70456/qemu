@@ -231,7 +231,8 @@ qtests_npcm7xx = \
    'npcm7xx_watchdog_timer-test'] + \
    (slirp.found() ? ['npcm7xx_emc-test'] : [])
 qtests_npcm8xx = \
-  ['npcm_gmac-test']
+  ['npcm_gmac-test'] + \
+  (have_nettle_npcm ? ['npcm_sha-test'] : [])
 qtests_aspeed = \
   ['aspeed-acry-test',
    'aspeed_gpio-test',

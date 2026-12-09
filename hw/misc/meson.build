@@ -86,6 +86,18 @@ system_ss.add(when: 'CONFIG_NPCM7XX', if_true: files(
   'npcm7xx_pwm.c',
   'npcm7xx_rng.c',
 ))
+nettle_npcm = nettle.found() ? nettle : cc.find_library('nettle', required: false)
+have_nettle_npcm = nettle_npcm.found() and cc.has_header('nettle/sha.h')
+if have_nettle_npcm
+  npcm_sha_dep = declare_dependency(compile_args: ['-DHAVE_NPCM_NETTLE'],
+                                    dependencies: [nettle_npcm])
+  system_ss.add(when: 'CONFIG_NPCM7XX', if_true: [files('npcm_sha.c'), npcm_sha_dep])
+else
+  system_ss.add(when: 'CONFIG_NPCM7XX', if_true: files('npcm_sha.c'))
+endif
+system_ss.add(when: 'CONFIG_NPCM8XX', if_true: files(
+  'npcm8xx_tipctl.c',
+))
 system_ss.add(when: 'CONFIG_OMAP', if_true: files(
   'omap_clk.c',
 ))
