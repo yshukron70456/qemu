@@ -232,7 +232,7 @@ qtests_npcm7xx = \
    (slirp.found() ? ['npcm7xx_emc-test'] : [])
 qtests_npcm8xx = \
   ['npcm_gmac-test'] + \
-  (nettle_npcm.found() ? ['npcm_sha-test'] : [])
+  (have_nettle_npcm ? ['npcm_sha-test'] : [])
 qtests_aspeed = \
   ['aspeed-acry-test',
    'aspeed_gpio-test',

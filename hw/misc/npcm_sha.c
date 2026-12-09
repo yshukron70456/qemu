@@ -13,7 +13,15 @@
 #include "qemu/log.h"
 #include "qemu/bswap.h"
 #include "trace.h"
+#ifdef HAVE_NPCM_NETTLE
 #include <nettle/sha.h>
+
+struct NPCM8xxSHACtx {
+    struct sha256_ctx sha256ctx;
+    struct sha1_ctx sha1ctx;
+    struct sha512_ctx sha512ctx;
+};
+#endif
 
 #define NPCM8XX_SHA_REG_SIZE   0x1000
 #define NPCM8XX_SHA_DIN_SWAP   BIT(7)
@@ -41,20 +49,21 @@ enum {
     NPCM_SHA_HASH_OUT_LAST_REG = 0x3C,
 };
 
+#ifdef HAVE_NPCM_NETTLE
 static void sha256_starts(NPCM8xxSHAState *s)
 {
-    sha256_init(&s->sha256ctx);
+    sha256_init(&s->ctx->sha256ctx);
 }
 static void sha1_starts(NPCM8xxSHAState *s)
 {
-    sha1_init(&s->sha1ctx);
+    sha1_init(&s->ctx->sha1ctx);
 }
 static void sha512_starts(NPCM8xxSHAState *s, bool is_sha512)
 {
     if (is_sha512) {
-        sha512_init(&s->sha512ctx);
+        sha512_init(&s->ctx->sha512ctx);
     } else {
-        sha384_init(&s->sha512ctx);
+        sha384_init(&s->ctx->sha512ctx);
     }
 }
 static void npcm8xx_sha_write_data(NPCM8xxSHAState *s, uint32_t data)
@@ -65,16 +74,16 @@ static void npcm8xx_sha_write_data(NPCM8xxSHAState *s, uint32_t data)
     uint8_t *buf = (uint8_t *)(&data);
     s->sha_ctr_sts |= NPCM8XX_SHA_BUSY;
     if (s->sha_cfg & NPCM8XX_SHA_SHA1) {
-        sha1_update(&s->sha1ctx, 4, buf);
+        sha1_update(&s->ctx->sha1ctx, 4, buf);
     } else {
-        sha256_update(&s->sha256ctx, 4, buf);
+        sha256_update(&s->ctx->sha256ctx, 4, buf);
     }
     s->sha_ctr_sts &= ~NPCM8XX_SHA_BUSY;
 }
 static void npcm8xx_sha512_write_data(NPCM8xxSHAState *s, uint32_t data)
 {
     if (s->sha512_cmd & NPCM8XX_SHA_CMD_LOAD) {
-        uint32_t *state = (uint32_t *)s->sha512ctx.state;
+        uint32_t *state = (uint32_t *)s->ctx->sha512ctx.state;
         if (s->sha512_bytes_index % 2 == 0) {
             state[s->sha512_bytes_index + 1] = data;
         } else {
@@ -93,7 +102,7 @@ static void npcm8xx_sha512_write_data(NPCM8xxSHAState *s, uint32_t data)
     uint8_t *buf = (uint8_t *)(&data);
     s->sha512_ctr_sts |= NPCM8XX_SHA_BUSY;
     /* sha384 and sha512 use the same compress function */
-    sha512_update(&s->sha512ctx, 4, buf);
+    sha512_update(&s->ctx->sha512ctx, 4, buf);
     s->sha512_ctr_sts &= ~NPCM8XX_SHA_BUSY;
     if (s->sha512_bytes_index == 32) {
         s->sha512_bytes_index = 0;
@@ -105,9 +114,9 @@ static uint32_t npcm8xx_sha512_read_data(NPCM8xxSHAState *s)
     uint32_t value;
     if (s->sha512_bytes_index % 2 == 0) {
         /* return high 32 bits */
-        value = s->sha512ctx.state[s->sha512_bytes_index / 2] >> 32;
+        value = s->ctx->sha512ctx.state[s->sha512_bytes_index / 2] >> 32;
     } else {
-        value = s->sha512ctx.state[s->sha512_bytes_index / 2] & 0xffffffff;
+        value = s->ctx->sha512ctx.state[s->sha512_bytes_index / 2] & 0xffffffff;
     }
     if (s->sha512_ctr_sts & NPCM8XX_SHA_EN) {
         s->sha512_bytes_index++;
@@ -136,7 +145,7 @@ static void npcm8xx_sha512_handle_cmd(NPCM8xxSHAState *s, uint8_t cmd)
 static void npcm8xx_sha512_reset(NPCM8xxSHAState *s)
 {
     s->sha512_bytes_index = 0;
-    memset(&s->sha512ctx, 0, sizeof(struct sha512_ctx));
+    memset(&s->ctx->sha512ctx, 0, sizeof(struct sha512_ctx));
 }
 
 static void npcm8xx_sha_write(void *opaque, hwaddr offset,
@@ -155,9 +164,9 @@ static void npcm8xx_sha_write(void *opaque, hwaddr offset,
         if (s->sha_ctr_sts & NPCM8XX_SHA_EN &&
                 (s->sha_ctr_sts & NPCM8XX_SHA_BUSY) == 0) {
             i = (offset - NPCM_SHA_HASH_OUT_REG) / 4;
-            s->sha256ctx.state[i] = value;
+            s->ctx->sha256ctx.state[i] = value;
             if (i < _SHA1_DIGEST_LENGTH) {
-                s->sha1ctx.state[i] = value;
+                s->ctx->sha1ctx.state[i] = value;
             }
         }
         break;
@@ -243,10 +252,10 @@ static uint64_t npcm8xx_sha_read(void *opaque, hwaddr offset, unsigned size)
         uint8_t i = (offset - NPCM_SHA_HASH_OUT_REG) / 4;
         if (s->sha_cfg & NPCM8XX_SHA_SHA1) {
             if (i < _SHA1_DIGEST_LENGTH) {
-                value = s->sha1ctx.state[i];
+                value = s->ctx->sha1ctx.state[i];
             }
         } else {
-            value = s->sha256ctx.state[i];
+            value = s->ctx->sha256ctx.state[i];
         }
         if ((s->sha_ctr_sts & NPCM8XX_SHA_DOUT_SWAP) == 0) {
             value = bswap32(value);
@@ -278,6 +287,25 @@ static uint64_t npcm8xx_sha_read(void *opaque, hwaddr offset, unsigned size)
     return value;
 }
 
+#else
+static void npcm8xx_sha_write(void *opaque, hwaddr offset,
+                              uint64_t value, unsigned size)
+{
+    trace_npcm8xx_sha_write(offset, value, size);
+    qemu_log_mask(LOG_UNIMP, "npcm8xx_sha: nettle support disabled\n");
+}
+
+static uint64_t npcm8xx_sha_read(void *opaque, hwaddr offset, unsigned size)
+{
+    uint64_t value = (offset == NPCM_SHA_CTR_STS_REG ||
+                      offset == NPCM_SHA512_CTR_STS_REG) ? 0x80 : 0;
+
+    trace_npcm8xx_sha_read(offset, value, size);
+    qemu_log_mask(LOG_UNIMP, "npcm8xx_sha: nettle support disabled\n");
+    return value;
+}
+#endif
+
 static const MemoryRegionOps npcm8xx_sha_ops = {
     .read = npcm8xx_sha_read,
     .write = npcm8xx_sha_write,
@@ -293,9 +321,21 @@ static void npcm8xx_sha_init(Object *obj)
 {
     NPCM8xxSHAState *s = NPCM8XX_SHA(obj);
 
+#ifdef HAVE_NPCM_NETTLE
+    s->ctx = g_new0(NPCM8xxSHACtx, 1);
+#endif
     memory_region_init_io(&s->iomem, obj, &npcm8xx_sha_ops, s, "npcm8xx-sha",
                           NPCM8XX_SHA_REG_SIZE);
     sysbus_init_mmio(SYS_BUS_DEVICE(obj), &s->iomem);
+}
+
+static void npcm8xx_sha_finalize(Object *obj)
+{
+#ifdef HAVE_NPCM_NETTLE
+    NPCM8xxSHAState *s = NPCM8XX_SHA(obj);
+
+    g_free(s->ctx);
+#endif
 }
 
 /* clear state */
@@ -307,9 +347,10 @@ static void npcm8xx_sha_reset(Object *obj, ResetType type)
     s->sha_ctr_sts = 0x80;
     s->sha512_ctr_sts = 0x80;
     s->sha512_cmd = 0;
-    memset(&s->sha1ctx, 0, sizeof(struct sha1_ctx));
-    memset(&s->sha256ctx, 0, sizeof(struct sha256_ctx));
-    npcm8xx_sha512_reset(s);
+    s->sha512_bytes_index = 0;
+#ifdef HAVE_NPCM_NETTLE
+    memset(s->ctx, 0, sizeof(*s->ctx));
+#endif
 }
 
 static const VMStateDescription vmstate_npcm8xx_sha = {
@@ -342,6 +383,7 @@ static const TypeInfo npcm8xx_sha_info[] = {
         .parent        = TYPE_SYS_BUS_DEVICE,
         .instance_size = sizeof(NPCM8xxSHAState),
         .instance_init = npcm8xx_sha_init,
+        .instance_finalize = npcm8xx_sha_finalize,
         .class_init    = npcm8xx_sha_class_init,
     }
 };
