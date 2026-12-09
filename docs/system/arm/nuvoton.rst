@@ -151,6 +151,12 @@ For ``npcm845-evb`` (which models a 128 MiB ``mx66l1g45g`` boot flash), pad
 smaller images (such as 64 MiB OpenBMC ``.static.mtd`` / ``image-bmc`` builds)
 to 128 MiB before launching QEMU:
 
+.. warning::
+
+   Check the image size before running this command. It modifies the image
+   in place and truncates images larger than 128 MiB, permanently losing data.
+   Images larger than the flash capacity cannot be used as-is.
+
 .. code-block:: bash
 
   $ truncate -s 128M "$(realpath image-bmc)"
