@@ -29,6 +29,9 @@
 #include "hw/misc/npcm7xx_mft.h"
 #include "hw/misc/npcm7xx_pwm.h"
 #include "hw/misc/npcm7xx_rng.h"
+#ifdef CONFIG_NETTLE
+#include "hw/misc/npcm_sha.h"
+#endif
 #include "hw/net/npcm_gmac.h"
 #include "hw/net/npcm_pcs.h"
 #include "hw/nvram/npcm7xx_otp.h"
@@ -106,6 +109,9 @@ struct NPCM8xxState {
     NPCMPCSState        pcs;
     NPCM7xxSDHCIState   mmc;
     NPCMPSPIState       pspi;
+#ifdef CONFIG_NETTLE
+    NPCM8xxSHAState     sha;
+#endif
 };
 
 struct NPCM8xxClass {
