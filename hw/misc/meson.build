@@ -86,6 +86,9 @@ system_ss.add(when: 'CONFIG_NPCM7XX', if_true: files(
   'npcm7xx_pwm.c',
   'npcm7xx_rng.c',
 ))
+if nettle.found()
+  system_ss.add(when: 'CONFIG_NPCM8XX', if_true: [files('npcm_sha.c'), nettle])
+endif
 system_ss.add(when: 'CONFIG_OMAP', if_true: files(
   'omap_clk.c',
 ))
